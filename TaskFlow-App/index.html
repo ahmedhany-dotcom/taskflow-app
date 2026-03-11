@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en" data-page="dashboard">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TaskFlow — Project Management</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    <style>
+        *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --bg-primary: #0a0a0b;
+            --bg-secondary: #111113;
+            --bg-tertiary: #18181b;
+            --bg-elevated: #1e1e22;
+            --bg-hover: #252529;
+            --border: #27272a;
+            --border-light: #2e2e33;
+            --text-primary: #fafafa;
+            --text-secondary: #a1a1aa;
+            --text-tertiary: #71717a;
+            --accent: #6366f1;
+            --accent-hover: #818cf8;
+            --accent-muted: rgba(99,102,241,0.15);
+            --green: #22c55e;
+            --green-muted: rgba(34,197,94,0.15);
+            --yellow: #eab308;
+            --yellow-muted: rgba(234,179,8,0.15);
+            --red: #ef4444;
+            --red-muted: rgba(239,68,68,0.15);
+            --blue: #3b82f6;
+            --blue-muted: rgba(59,130,246,0.15);
+            --orange: #f97316;
+            --orange-muted: rgba(249,115,22,0.15);
+            --purple: #a855f7;
+            --purple-muted: rgba(168,85,247,0.15);
+            --sidebar-width: 250px;
+            --topbar-height: 56px;
+            --radius: 8px;
+            --transition: 0.15s ease;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            display: flex;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        /* ========== SIDEBAR ========== */
+        .sidebar {
+            width: var(--sidebar-width);
+            height: 100vh;
+            background: var(--bg-secondary);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            position: fixed;
+            left: 0; top: 0;
+            z-index: 100;
+            transition: transform 0.25s ease;
+        }
+        .sidebar-header { padding: 16px 16px 12px; border-bottom: 1px solid var(--border); }
+        .workspace { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: var(--radius); cursor: pointer; }
+        .workspace:hover { background: var(--bg-hover); }
+        .workspace-icon { width: 32px; height: 32px; background: linear-gradient(135deg, var(--accent), var(--purple)); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; }
+        .workspace-info h3 { font-size: 13px; font-weight: 600; }
+        .workspace-info span { font-size: 11px; color: var(--text-tertiary); }
+
+        .sidebar-search { margin: 12px 12px 4px; position: relative; }
+        .sidebar-search input { width: 100%; padding: 7px 10px 7px 32px; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); font-size: 12px; outline: none; transition: border var(--transition); }
+        .sidebar-search input:focus { border-color: var(--accent); }
+        .sidebar-search input::placeholder { color: var(--text-tertiary); }
+        .sidebar-search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-tertiary); }
+        .sidebar-search .shortcut { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font-size: 10px; color: var(--text-tertiary); background: var(--bg-hover); padding: 2px 5px; border-radius: 3px; border: 1px solid var(--border); }
+
+        .sidebar-nav { flex: 1; overflow-y: auto; padding: 8px 0; }
+        .nav-group { padding: 0 8px; margin-bottom: 8px; }
+        .nav-group-title { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-tertiary); padding: 8px 12px 4px; }
+        .nav-item { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 6px; cursor: pointer; font-size: 13px; color: var(--text-secondary); transition: all var(--transition); }
+        .nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+        .nav-item.active { background: var(--accent-muted); color: var(--accent-hover); }
+        .nav-item svg { flex-shrink: 0; }
+        .nav-item .badge { margin-left: auto; font-size: 10px; background: var(--bg-hover); padding: 1px 6px; border-radius: 10px; color: var(--text-tertiary); }
+        .nav-item.active .badge { background: var(--accent-muted); color: var(--accent-hover); }
+
+        .sidebar-footer { padding: 12px; border-top: 1px solid var(--border); }
+        .user-card { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 6px; cursor: pointer; }
+        .user-card:hover { background: var(--bg-hover); }
+        .user-avatar { width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, var(--green), var(--blue)); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; }
+        .user-card .name { font-size: 12px; font-weight: 500; }
+        .user-card .role { font-size: 10px; color: var(--text-tertiary); }
+
+        /* ========== MAIN ========== */
+        .main { margin-left: var(--sidebar-width); flex: 1; display: flex; flex-direction: column; height: 100vh; width: calc(100% - var(--sidebar-width)); }
+        .topbar { height: var(--topbar-height); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 24px; background: var(--bg-secondary); flex-shrink: 0; }
+        .topbar-left { display: flex; align-items: center; gap: 12px; }
+        .breadcrumb { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+        .breadcrumb span { color: var(--text-tertiary); }
+        .breadcrumb .current { color: var(--text-primary); font-weight: 500; }
+        .topbar-right { display: flex; align-items: center; gap: 8px; }
+
+        .btn { padding: 6px 14px; border-radius: 6px; font-size: 12px; font-weight: 500; cursor: pointer; border: 1px solid var(--border); background: var(--bg-tertiary); color: var(--text-secondary); transition: all var(--transition); display: flex; align-items: center; gap: 6px; }
+        .btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+        .btn-primary { background: var(--accent); border-color: var(--accent); color: white; }
+        .btn-primary:hover { background: var(--accent-hover); }
+        .icon-btn { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--text-secondary); cursor: pointer; transition: all var(--transition); }
+        .icon-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+        .mobile-toggle { display: none; background: none; border: none; color: var(--text-primary); cursor: pointer; }
+
+        /* ========== PAGES ========== */
+        .page-container { flex: 1; overflow-y: auto; padding: 24px; }
+        .page { display: none; animation: fadeIn 0.2s ease; }
+        .page.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+        .page-header { margin-bottom: 24px; }
+        .page-header h1 { font-size: 22px; font-weight: 600; margin-bottom: 4px; }
+        .page-header p { font-size: 13px; color: var(--text-tertiary); }
+
+        /* Stats */
+        .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+        .stat-card { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+        .stat-card .label { font-size: 12px; color: var(--text-tertiary); margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+        .stat-card .value { font-size: 28px; font-weight: 700; margin-bottom: 6px; }
+        .stat-card .change { font-size: 11px; display: flex; align-items: center; gap: 4px; }
+        .change.up { color: var(--green); }
+        .change.down { color: var(--red); }
+
+        .dashboard-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-bottom: 24px; }
+        .card { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+        .card-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+        .card-header h3 { font-size: 14px; font-weight: 600; }
+        .card-body { padding: 20px; }
+        .chart-container { position: relative; height: 240px; }
+
+        /* Activity */
+        .activity-item { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+        .activity-item:last-child { border-bottom: none; }
+        .activity-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; }
+        .activity-text { font-size: 12px; color: var(--text-secondary); line-height: 1.5; }
+        .activity-text strong { color: var(--text-primary); }
+        .activity-time { font-size: 10px; color: var(--text-tertiary); margin-top: 2px; }
+
+        /* Progress */
+        .project-progress { margin-bottom: 16px; }
+        .project-progress:last-child { margin-bottom: 0; }
+        .progress-header { display: flex; justify-content: space-between; margin-bottom: 6px; }
+        .progress-header .name { font-size: 12px; font-weight: 500; }
+        .progress-header .percent { font-size: 11px; color: var(--text-tertiary); }
+        .progress-bar { height: 6px; background: var(--bg-hover); border-radius: 3px; overflow: hidden; }
+        .progress-fill { height: 100%; border-radius: 3px; transition: width 0.8s ease; }
+
+        /* Board */
+        .board-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+        .view-tabs { display: flex; gap: 2px; background: var(--bg-tertiary); padding: 3px; border-radius: 8px; border: 1px solid var(--border); }
+        .view-tab { padding: 5px 14px; border-radius: 6px; font-size: 12px; color: var(--text-tertiary); cursor: pointer; border: none; background: none; transition: all var(--transition); }
+        .view-tab.active { background: var(--bg-hover); color: var(--text-primary); }
+        .view-tab:hover { color: var(--text-primary); }
+        .filter-bar { display: flex; gap: 8px; align-items: center; }
+        .filter-chip { padding: 4px 10px; border-radius: 20px; font-size: 11px; border: 1px solid var(--border); background: transparent; color: var(--text-secondary); cursor: pointer; transition: all var(--transition); }
+        .filter-chip:hover { border-color: var(--accent); color: var(--accent-hover); }
+        .filter-chip.active { background: var(--accent-muted); border-color: var(--accent); color: var(--accent-hover); }
+
+        .kanban { display: flex; gap: 16px; overflow-x: auto; padding-bottom: 20px; min-height: calc(100vh - 230px); }
+        .column { min-width: 280px; width: 280px; flex-shrink: 0; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius); display: flex; flex-direction: column; max-height: calc(100vh - 230px); }
+        .column-header { padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); }
+        .column-header-left { display: flex; align-items: center; gap: 8px; }
+        .column-dot { width: 8px; height: 8px; border-radius: 50%; }
+        .column-header h4 { font-size: 13px; font-weight: 600; }
+        .column-count { font-size: 11px; color: var(--text-tertiary); background: var(--bg-hover); padding: 1px 6px; border-radius: 10px; }
+        .column-body { padding: 8px; flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+        .column-body.drag-over { background: var(--accent-muted); }
+
+        .task-card { background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 6px; padding: 12px; cursor: grab; transition: all var(--transition); }
+        .task-card:hover { border-color: var(--border-light); background: var(--bg-hover); }
+        .task-card.dragging { opacity: 0.5; transform: rotate(2deg) scale(0.97); }
+        .task-id { font-size: 10px; color: var(--text-tertiary); font-family: monospace; margin-bottom: 4px; }
+        .task-title { font-size: 13px; font-weight: 500; margin-bottom: 8px; line-height: 1.4; }
+        .task-labels { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+        .label-tag { font-size: 10px; padding: 2px 8px; border-radius: 10px; font-weight: 500; }
+        .label-bug { background: var(--red-muted); color: var(--red); }
+        .label-feature { background: var(--accent-muted); color: var(--accent-hover); }
+        .label-improvement { background: var(--green-muted); color: var(--green); }
+        .label-design { background: var(--purple-muted); color: var(--purple); }
+        .label-infra { background: var(--orange-muted); color: var(--orange); }
+        .label-docs { background: var(--blue-muted); color: var(--blue); }
+        .task-footer { display: flex; align-items: center; justify-content: space-between; }
+        .task-priority { display: flex; gap: 2px; }
+        .priority-bar { width: 3px; height: 12px; border-radius: 1px; background: var(--bg-hover); }
+        .priority-bar.filled { background: currentColor; }
+        .priority-urgent { color: var(--red); }
+        .priority-high { color: var(--orange); }
+        .priority-medium { color: var(--yellow); }
+        .priority-low { color: var(--blue); }
+        .task-meta { display: flex; align-items: center; gap: 8px; }
+        .task-avatar { width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 600; }
+        .task-due { font-size: 10px; color: var(--text-tertiary); }
+        .task-due.overdue { color: var(--red); }
+
+        /* Tasks Table */
+        .tasks-toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; flex-wrap: wrap; gap: 8px; }
+        .tasks-toolbar-left { display: flex; align-items: center; gap: 8px; }
+        .search-input { padding: 6px 12px 6px 32px; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); font-size: 12px; outline: none; width: 240px; }
+        .search-input:focus { border-color: var(--accent); }
+        .tasks-table { width: 100%; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+        .tasks-table-header { display: grid; grid-template-columns: 60px 2fr 120px 100px 100px 120px 80px; padding: 10px 16px; background: var(--bg-tertiary); border-bottom: 1px solid var(--border); font-size: 11px; font-weight: 600; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.03em; }
+        .task-row { display: grid; grid-template-columns: 60px 2fr 120px 100px 100px 120px 80px; padding: 12px 16px; border-bottom: 1px solid var(--border); align-items: center; font-size: 13px; transition: background var(--transition); cursor: pointer; }
+        .task-row:hover { background: var(--bg-hover); }
+        .task-row:last-child { border-bottom: none; }
+        .task-row .id { font-family: monospace; font-size: 11px; color: var(--text-tertiary); }
+        .task-row .title-cell { display: flex; align-items: center; gap: 8px; }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+        .task-row .status-badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; }
+        .task-row .priority-cell { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+        .task-row .assignee-cell { display: flex; align-items: center; gap: 6px; }
+        .task-row .due-cell { font-size: 12px; color: var(--text-secondary); }
+        .task-row .actions-cell { display: flex; gap: 4px; }
+        .mini-btn { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 4px; border: none; background: transparent; color: var(--text-tertiary); cursor: pointer; transition: all var(--transition); }
+        .mini-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+        /* Team */
+        .team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; margin-bottom: 24px; }
+        .member-card { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; transition: border-color var(--transition); }
+        .member-card:hover { border-color: var(--border-light); }
+        .member-header { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+        .member-avatar { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700; }
+        .member-info h3 { font-size: 15px; font-weight: 600; }
+        .member-info .role { font-size: 12px; color: var(--text-tertiary); }
+        .online-badge { font-size: 10px; padding: 2px 8px; border-radius: 10px; margin-left: auto; }
+        .online-badge.online { background: var(--green-muted); color: var(--green); }
+        .online-badge.away { background: var(--yellow-muted); color: var(--yellow); }
+        .member-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+        .member-stat { text-align: center; padding: 10px; background: var(--bg-tertiary); border-radius: 6px; }
+        .member-stat .val { font-size: 18px; font-weight: 700; display: block; }
+        .member-stat .lbl { font-size: 10px; color: var(--text-tertiary); margin-top: 2px; }
+        .member-tasks { list-style: none; }
+        .member-tasks li { padding: 6px 0; font-size: 12px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--border); }
+        .member-tasks li:last-child { border-bottom: none; }
+
+        /* Projects */
+        .projects-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+        .project-card { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; transition: all var(--transition); cursor: pointer; }
+        .project-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+        .project-icon { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; margin-bottom: 14px; }
+        .project-card h3 { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+        .project-card .desc { font-size: 12px; color: var(--text-tertiary); margin-bottom: 16px; line-height: 1.6; }
+        .project-meta { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+        .project-avatars { display: flex; }
+        .project-avatars .p-avatar { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--bg-secondary); display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 600; margin-left: -6px; }
+        .project-avatars .p-avatar:first-child { margin-left: 0; }
+        .project-status { font-size: 11px; padding: 3px 10px; border-radius: 10px; }
+        .project-progress-bar { margin-top: 8px; }
+        .project-progress-bar .bar-bg { height: 4px; background: var(--bg-hover); border-radius: 2px; overflow: hidden; }
+        .project-progress-bar .bar-fill { height: 100%; border-radius: 2px; }
+        .project-progress-bar .bar-label { display: flex; justify-content: space-between; margin-top: 6px; font-size: 10px; color: var(--text-tertiary); }
+
+        /* Settings */
+        .settings-layout { display: grid; grid-template-columns: 200px 1fr; gap: 24px; }
+        .settings-nav { list-style: none; }
+        .settings-nav li { padding: 8px 14px; border-radius: 6px; font-size: 13px; color: var(--text-secondary); cursor: pointer; margin-bottom: 2px; transition: all var(--transition); }
+        .settings-nav li:hover { background: var(--bg-hover); }
+        .settings-nav li.active { background: var(--accent-muted); color: var(--accent-hover); }
+        .settings-section { margin-bottom: 32px; }
+        .settings-section h3 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+        .settings-section .desc { font-size: 12px; color: var(--text-tertiary); margin-bottom: 16px; }
+        .setting-row { display: flex; align-items: center; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid var(--border); }
+        .setting-row:last-child { border-bottom: none; }
+        .setting-label h4 { font-size: 13px; font-weight: 500; }
+        .setting-label p { font-size: 11px; color: var(--text-tertiary); margin-top: 2px; }
+        .toggle { width: 36px; height: 20px; background: var(--bg-hover); border-radius: 10px; position: relative; cursor: pointer; transition: background 0.2s; border: 1px solid var(--border); }
+        .toggle.active { background: var(--accent); border-color: var(--accent); }
+        .toggle::after { content: ''; width: 16px; height: 16px; background: white; border-radius: 50%; position: absolute; top: 1px; left: 1px; transition: transform 0.2s; }
+        .toggle.active::after { transform: translateX(16px); }
+        .input-field { padding: 8px 12px; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); font-size: 13px; outline: none; width: 250px; }
+        .input-field:focus { border-color: var(--accent); }
+        select.input-field { cursor: pointer; }
+
+        /* Modals */
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); backdrop-filter: blur(4px); z-index: 1000; display: none; align-items: center; justify-content: center; }
+        .modal-overlay.active { display: flex; }
+        .modal { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 12px; width: 480px; max-height: 85vh; overflow-y: auto; animation: slideUp 0.2s ease; }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+        .modal-header { padding: 20px 24px 16px; display: flex; justify-content: space-between; align-items: center; }
+        .modal-header h2 { font-size: 16px; font-weight: 600; }
+        .modal-body { padding: 0 24px 24px; }
+        .form-group { margin-bottom: 16px; }
+        .form-group label { display: block; font-size: 12px; font-weight: 500; color: var(--text-secondary); margin-bottom: 6px; }
+        .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 8px 12px; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); font-size: 13px; outline: none; font-family: inherit; }
+        .form-group textarea { min-height: 80px; resize: vertical; }
+        .form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color: var(--accent); }
+        .modal-footer { padding: 16px 24px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; }
+
+        /* Command Palette */
+        .cmd-palette { position: fixed; inset: 0; z-index: 2000; display: none; align-items: flex-start; justify-content: center; padding-top: 20vh; background: rgba(0,0,0,0.5); backdrop-filter: blur(4px); }
+        .cmd-palette.active { display: flex; }
+        .cmd-box { width: 520px; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; animation: slideUp 0.15s ease; }
+        .cmd-box input { width: 100%; padding: 16px 20px; background: transparent; border: none; border-bottom: 1px solid var(--border); color: var(--text-primary); font-size: 15px; outline: none; }
+        .cmd-list { padding: 8px; max-height: 300px; overflow-y: auto; }
+        .cmd-item { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-size: 13px; color: var(--text-secondary); }
+        .cmd-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+        .cmd-item .cmd-shortcut { margin-left: auto; font-size: 10px; color: var(--text-tertiary); background: var(--bg-hover); padding: 2px 6px; border-radius: 3px; }
+
+        /* Toast */
+        .toast-container { position: fixed; bottom: 24px; right: 24px; z-index: 3000; display: flex; flex-direction: column; gap: 8px; }
+        .toast { padding: 10px 16px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 8px; font-size: 12px; color: var(--text-primary); display: flex; align-items: center; gap: 8px; animation: toastIn 0.25s ease; box-shadow: 0 8px 24px rgba(0,0,0,0.3); }
+        @keyframes toastIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+
+        /* Responsive */
+        @media (max-width: 1024px) {
+            .stats-grid { grid-template-columns: repeat(2, 1fr); }
+            .dashboard-grid { grid-template-columns: 1fr; }
+            .settings-layout { grid-template-columns: 1fr; }
+            .tasks-table-header, .task-row { grid-template-columns: 50px 1.5fr 100px 80px 100px; }
+            .task-row .due-cell, .task-row .actions-cell, .tasks-table-header > div:nth-child(6), .tasks-table-header > div:nth-child(7) { display: none; }
+        }
+        @media (max-width: 768px) {
+            .sidebar { transform: translateX(-100%); }
+            .sidebar.open { transform: translateX(0); }
+            .main { margin-left: 0; width: 100%; }
+            .mobile-toggle { display: flex; }
+            .stats-grid { grid-template-columns: 1fr 1fr; }
+            .team-grid, .projects-grid { grid-template-columns: 1fr; }
+            .kanban { flex-direction: column; }
+            .column { width: 100%; min-width: 100%; max-height: 400px; }
+        }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--border-light); }
+    </style>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+        <div class="workspace">
+            <div class="workspace-icon">TF</div>
+            <div class="workspace-info">
+                <h3>TaskFlow</h3>
+                <span>Pro Workspace</span>
+            </div>
+        </div>
+    </div>
+    <div class="sidebar-search">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        <input type="text" placeholder="Search..." id="sidebarSearch">
+        <span class="shortcut">⌘K</span>
+    </div>
+    <nav class="sidebar-nav">
+        <div class="nav-group">
+            <div class="nav-group-title">General</div>
+            <div class="nav-item active" data-page="dashboard" onclick="navigateTo('dashboard')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                Dashboard
+            </div>
+            <div class="nav-item" data-page="board" onclick="navigateTo('board')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="12" rx="1"/><rect x="17" y="3" width="5" height="15" rx="1"/></svg>
+                Board <span class="badge">15</span>
+            </div>
+            <div class="nav-item" data-page="tasks" onclick="navigateTo('tasks')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+                My Tasks <span class="badge">8</span>
+            </div>
+        </div>
+        <div class="nav-group">
+            <div class="nav-group-title">Workspace</div>
+            <div class="nav-item" data-page="projects" onclick="navigateTo('projects')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+                Projects <span class="badge">4</span>
+            </div>
+            <div class="nav-item" data-page="team" onclick="navigateTo('team')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
+                Team <span class="badge">4</span>
+            </div>
+        </div>
+        <div class="nav-group">
+            <div class="nav-group-title">Settings</div>
+            <div class="nav-item" data-page="settings" onclick="navigateTo('settings')">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+                Settings
+            </div>
+        </div>
+    </nav>
+    <div class="sidebar-footer">
+        <div class="user-card">
+            <div class="user-avatar">AH</div>
+            <div>
+                <div class="name">Ahmed Hany</div>
+                <div class="role">Admin</div>
+            </div>
+        </div>
+    </div>
+</aside>
+
+<!-- MAIN -->
+<div class="main">
+    <div class="topbar">
+        <div class="topbar-left">
+            <button class="mobile-toggle" onclick="document.getElementById('sidebar').classList.toggle('open')">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            </button>
+            <div class="breadcrumb"><span>TaskFlow</span><span>/</span><span class="current" id="breadcrumbCurrent">Dashboard</span></div>
+        </div>
+        <div class="topbar-right">
+            <button class="btn" onclick="openCmdPalette()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+                Search <span style="font-size:10px;color:var(--text-tertiary);background:var(--bg-hover);padding:1px 5px;border-radius:3px;border:1px solid var(--border)">⌘K</span>
+            </button>
+            <button class="icon-btn" title="Notifications">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
+            </button>
+            <button class="btn-primary btn" onclick="openCreateModal()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                New Task
+            </button>
+        </div>
+    </div>
+
+    <div class="page-container">
+
+        <!-- DASHBOARD -->
+        <div class="page active" id="page-dashboard">
+            <div class="page-header"><h1>Dashboard</h1><p>Overview of your workspace activity and progress</p></div>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="label"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg> Total Tasks</div>
+                    <div class="value" style="color:var(--accent)">47</div>
+                    <div class="change up"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/></svg> +12% from last week</div>
+                </div>
+                <div class="stat-card">
+                    <div class="label"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Completed</div>
+                    <div class="value" style="color:var(--green)">23</div>
+                    <div class="change up"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/></svg> +8% completion rate</div>
+                </div>
+                <div class="stat-card">
+                    <div class="label"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--yellow)" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> In Progress</div>
+                    <div class="value" style="color:var(--yellow)">15</div>
+                    <div class="change down"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/></svg> -3% from last week</div>
+                </div>
+                <div class="stat-card">
+                    <div class="label"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--red)" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> Overdue</div>
+                    <div class="value" style="color:var(--red)">4</div>
+                    <div class="change down"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/></svg> 2 need attention</div>
+                </div>
+            </div>
+            <div class="dashboard-grid">
+                <div class="card"><div class="card-header"><h3>Task Completion Trend</h3><div class="view-tabs" style="padding:2px"><button class="view-tab active" style="padding:3px 10px;font-size:11px">Weekly</button><button class="view-tab" style="padding:3px 10px;font-size:11px">Monthly</button></div></div><div class="card-body"><div class="chart-container"><canvas id="trendChart"></canvas></div></div></div>
+                <div class="card"><div class="card-header"><h3>Recent Activity</h3></div><div class="card-body">
+                    <div class="activity-item"><div class="activity-dot" style="background:var(--green)"></div><div><div class="activity-text"><strong>Ahmed</strong> completed <strong>API Integration</strong></div><div class="activity-time">2 minutes ago</div></div></div>
+                    <div class="activity-item"><div class="activity-dot" style="background:var(--accent)"></div><div><div class="activity-text"><strong>Sarah</strong> created <strong>UI Redesign task</strong></div><div class="activity-time">15 minutes ago</div></div></div>
+                    <div class="activity-item"><div class="activity-dot" style="background:var(--yellow)"></div><div><div class="activity-text"><strong>David</strong> moved <strong>Database Migration</strong> to In Review</div><div class="activity-time">1 hour ago</div></div></div>
+                    <div class="activity-item"><div class="activity-dot" style="background:var(--purple)"></div><div><div class="activity-text"><strong>Maya</strong> commented on <strong>Auth Flow</strong></div><div class="activity-time">2 hours ago</div></div></div>
+                    <div class="activity-item"><div class="activity-dot" style="background:var(--red)"></div><div><div class="activity-text"><strong>Ahmed</strong> flagged <strong>Payment Bug</strong> as urgent</div><div class="activity-time">3 hours ago</div></div></div>
+                </div></div>
+            </div>
+            <div class="dashboard-grid">
+                <div class="card"><div class="card-header"><h3>Tasks by Status</h3></div><div class="card-body"><div class="chart-container"><canvas id="statusChart"></canvas></div></div></div>
+                <div class="card"><div class="card-header"><h3>Project Progress</h3></div><div class="card-body">
+                    <div class="project-progress"><div class="progress-header"><span class="name">TaskFlow v2.0</span><span class="percent">78%</span></div><div class="progress-bar"><div class="progress-fill" style="width:78%;background:var(--accent)"></div></div></div>
+                    <div class="project-progress"><div class="progress-header"><span class="name">Mobile App</span><span class="percent">45%</span></div><div class="progress-bar"><div class="progress-fill" style="width:45%;background:var(--green)"></div></div></div>
+                    <div class="project-progress"><div class="progress-header"><span class="name">API Redesign</span><span class="percent">92%</span></div><div class="progress-bar"><div class="progress-fill" style="width:92%;background:var(--purple)"></div></div></div>
+                    <div class="project-progress"><div class="progress-header"><span class="name">Design System</span><span class="percent">33%</span></div><div class="progress-bar"><div class="progress-fill" style="width:33%;background:var(--orange)"></div></div></div>
+                </div></div>
+            </div>
+        </div>
+
+        <!-- BOARD -->
+        <div class="page" id="page-board">
+            <div class="board-header">
+                <div style="display:flex;align-items:center;gap:16px">
+                    <h1 style="font-size:22px;font-weight:600">Board</h1>
+                    <div class="view-tabs"><button class="view-tab active">Board</button><button class="view-tab">List</button><button class="view-tab">Timeline</button></div>
+                </div>
+                <div class="filter-bar"><button class="filter-chip active">All</button><button class="filter-chip">My Tasks</button><button class="filter-chip">Urgent</button><button class="filter-chip">This Week</button></div>
+            </div>
+            <div class="kanban" id="kanban"></div>
+        </div>
+
+        <!-- MY TASKS -->
+        <div class="page" id="page-tasks">
+            <div class="page-header"><h1>My Tasks</h1><p>Tasks assigned to you across all projects</p></div>
+            <div class="tasks-toolbar">
+                <div class="tasks-toolbar-left">
+                    <div style="position:relative"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-tertiary)" stroke-width="2" style="position:absolute;left:10px;top:50%;transform:translateY(-50%)"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg><input type="text" class="search-input" placeholder="Search tasks..." id="taskSearch"></div>
+                    <button class="btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg> Filter</button>
+                </div>
+                <div style="font-size:12px;color:var(--text-tertiary)" id="taskCount">Showing 8 tasks</div>
+            </div>
+            <div class="tasks-table">
+                <div class="tasks-table-header"><div>ID</div><div>Title</div><div>Status</div><div>Priority</div><div>Assignee</div><div>Due Date</div><div>Actions</div></div>
+                <div id="tasksTableBody"></div>
+            </div>
+        </div>
+
+        <!-- PROJECTS -->
+        <div class="page" id="page-projects">
+            <div class="page-header"><h1>Projects</h1><p>All active projects in your workspace</p></div>
+            <div class="projects-grid">
+                <div class="project-card">
+                    <div class="project-icon" style="background:var(--accent-muted);color:var(--accent)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></div>
+                    <h3>TaskFlow v2.0</h3>
+                    <div class="desc">Complete rewrite of the core platform with improved performance, new UI components, and real-time collaboration features.</div>
+                    <div class="project-meta"><div class="project-avatars"><div class="p-avatar" style="background:linear-gradient(135deg,var(--green),var(--blue))">AH</div><div class="p-avatar" style="background:linear-gradient(135deg,var(--purple),var(--accent))">SK</div><div class="p-avatar" style="background:linear-gradient(135deg,var(--orange),var(--red))">DC</div></div><span class="project-status" style="background:var(--green-muted);color:var(--green)">Active</span></div>
+                    <div class="project-progress-bar"><div class="bar-bg"><div class="bar-fill" style="width:78%;background:var(--accent)"></div></div><div class="bar-label"><span>78% complete</span><span>12 tasks left</span></div></div>
+                </div>
+                <div class="project-card">
+                    <div class="project-icon" style="background:var(--green-muted);color:var(--green)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg></div>
+                    <h3>Mobile App</h3>
+                    <div class="desc">Native iOS and Android application with offline support, push notifications, and biometric authentication.</div>
+                    <div class="project-meta"><div class="project-avatars"><div class="p-avatar" style="background:linear-gradient(135deg,var(--green),var(--blue))">AH</div><div class="p-avatar" style="background:linear-gradient(135deg,var(--yellow),var(--orange))">ML</div></div><span class="project-status" style="background:var(--yellow-muted);color:var(--yellow)">In Progress</span></div>
+                    <div class="project-progress-bar"><div class="bar-bg"><div class="bar-fill" style="width:45%;background:var(--green)"></div></div><div class="bar-label"><span>45% complete</span><span>18 tasks left</span></div></div>
+                </div>
+                <div class="project-card">
+                    <div class="project-icon" style="background:var(--purple-muted);color:var(--purple)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg></div>
+                    <h3>API Redesign</h3>
+                    <div class="desc">RESTful to GraphQL migration with improved documentation, rate limiting, and webhook support for all endpoints.</div>
+                    <div class="project-meta"><div class="project-avatars"><div class="p-avatar" style="background:linear-gradient(135deg,var(--orange),var(--red))">DC</div><div class="p-avatar" style="background:linear-gradient(135deg,var(--purple),var(--accent))">SK</div></div><span class="project-status" style="background:var(--green-muted);color:var(--green)">Active</span></div>
+                    <div class="project-progress-bar"><div class="bar-bg"><div class="bar-fill" style="width:92%;background:var(--purple)"></div></div><div class="bar-label"><span>92% complete</span><span>3 tasks left</span></div></div>
+                </div>
+                <div class="project-card">
+                    <div class="project-icon" style="background:var(--orange-muted);color:var(--orange)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg></div>
+                    <h3>Design System</h3>
+                    <div class="desc">Unified component library with tokens, accessibility standards, and Figma integration for consistent brand experience.</div>
+                    <div class="project-meta"><div class="project-avatars"><div class="p-avatar" style="background:linear-gradient(135deg,var(--yellow),var(--orange))">ML</div><div class="p-avatar" style="background:linear-gradient(135deg,var(--green),var(--blue))">AH</div></div><span class="project-status" style="background:var(--blue-muted);color:var(--blue)">Planning</span></div>
+                    <div class="project-progress-bar"><div class="bar-bg"><div class="bar-fill" style="width:33%;background:var(--orange)"></div></div><div class="bar-label"><span>33% complete</span><span>24 tasks left</span></div></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TEAM -->
+        <div class="page" id="page-team">
+            <div class="page-header"><h1>Team</h1><p>Your workspace members and their workload</p></div>
+            <div class="team-grid" id="teamGrid"></div>
+        </div>
+
+        <!-- SETTINGS -->
+        <div class="page" id="page-settings">
+            <div class="page-header"><h1>Settings</h1><p>Manage your workspace preferences</p></div>
+            <div class="settings-layout">
+                <ul class="settings-nav"><li class="active">General</li><li>Notifications</li><li>Security</li><li>Integrations</li><li>Billing</li></ul>
+                <div>
+                    <div class="settings-section">
+                        <h3>Workspace</h3><div class="desc">Manage your workspace settings and preferences</div>
+                        <div class="setting-row"><div class="setting-label"><h4>Workspace Name</h4><p>The name shown across the platform</p></div><input type="text" class="input-field" value="TaskFlow Pro"></div>
+                        <div class="setting-row"><div class="setting-label"><h4>Time Zone</h4><p>Used for scheduling and deadlines</p></div><select class="input-field"><option>UTC+02:00 Cairo</option><option>UTC+00:00 London</option><option>UTC-05:00 New York</option><option>UTC-08:00 Los Angeles</option></select></div>
+                    </div>
+                    <div class="settings-section">
+                        <h3>Notifications</h3><div class="desc">Choose what notifications you receive</div>
+                        <div class="setting-row"><div class="setting-label"><h4>Email Notifications</h4><p>Receive updates via email</p></div><div class="toggle active" onclick="this.classList.toggle('active')"></div></div>
+                        <div class="setting-row"><div class="setting-label"><h4>Push Notifications</h4><p>Browser push notifications</p></div><div class="toggle active" onclick="this.classList.toggle('active')"></div></div>
+                        <div class="setting-row"><div class="setting-label"><h4>Task Assignments</h4><p>Notify when assigned to a task</p></div><div class="toggle active" onclick="this.classList.toggle('active')"></div></div>
+                        <div class="setting-row"><div class="setting-label"><h4>Weekly Summary</h4><p>Receive weekly progress report</p></div><div class="toggle" onclick="this.classList.toggle('active')"></div></div>
+                    </div>
+                    <div class="settings-section">
+                        <h3>Appearance</h3><div class="desc">Customize the look of your workspace</div>
+                        <div class="setting-row"><div class="setting-label"><h4>Theme</h4><p>Choose your preferred theme</p></div><select class="input-field"><option>Dark</option><option>Light</option><option>System</option></select></div>
+                        <div class="setting-row"><div class="setting-label"><h4>Compact Mode</h4><p>Reduce spacing for more content</p></div><div class="toggle" onclick="this.classList.toggle('active')"></div></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<!-- CREATE TASK MODAL -->
+<div class="modal-overlay" id="createModal">
+    <div class="modal">
+        <div class="modal-header"><h2>Create New Task</h2><button class="icon-btn" onclick="closeCreateModal()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+        <div class="modal-body">
+            <div class="form-group"><label>Title</label><input type="text" placeholder="Task title..." id="newTaskTitle"></div>
+            <div class="form-group"><label>Description</label><textarea placeholder="Add a description..." id="newTaskDesc"></textarea></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+                <div class="form-group"><label>Status</label><select id="newTaskStatus"><option value="backlog">Backlog</option><option value="todo" selected>To Do</option><option value="progress">In Progress</option><option value="review">In Review</option><option value="done">Done</option></select></div>
+                <div class="form-group"><label>Priority</label><select id="newTaskPriority"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option><option value="urgent">Urgent</option></select></div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+                <div class="form-group"><label>Label</label><select id="newTaskLabel"><option value="feature">Feature</option><option value="bug">Bug</option><option value="improvement">Improvement</option><option value="design">Design</option><option value="infra">Infrastructure</option><option value="docs">Documentation</option></select></div>
+                <div class="form-group"><label>Due Date</label><input type="date" id="newTaskDue"></div>
+            </div>
+        </div>
+        <div class="modal-footer"><button class="btn" onclick="closeCreateModal()">Cancel</button><button class="btn-primary btn" onclick="createTask()">Create Task</button></div>
+    </div>
+</div>
+
+<!-- COMMAND PALETTE -->
+<div class="cmd-palette" id="cmdPalette">
+    <div class="cmd-box">
+        <input type="text" placeholder="Type a command or search..." id="cmdInput" autofocus>
+        <div class="cmd-list">
+            <div class="cmd-item" onclick="navigateTo('dashboard');closeCmdPalette()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg> Go to Dashboard <span class="cmd-shortcut">D</span></div>
+            <div class="cmd-item" onclick="navigateTo('board');closeCmdPalette()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="12" rx="1"/><rect x="17" y="3" width="5" height="15" rx="1"/></svg> Go to Board <span class="cmd-shortcut">B</span></div>
+            <div class="cmd-item" onclick="navigateTo('tasks');closeCmdPalette()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg> Go to My Tasks <span class="cmd-shortcut">T</span></div>
+            <div class="cmd-item" onclick="openCreateModal();closeCmdPalette()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Create New Task <span class="cmd-shortcut">C</span></div>
+            <div class="cmd-item" onclick="navigateTo('projects');closeCmdPalette()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg> Go to Projects</div>
+            <div class="cmd-item" onclick="navigateTo('team');closeCmdPalette()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/></svg> Go to Team</div>
+            <div class="cmd-item" onclick="navigateTo('settings');closeCmdPalette()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/></svg> Go to Settings</div>
+        </div>
+    </div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+const teamMembers = [
+    { id: 'AH', name: 'Ahmed Hany', role: 'Full-Stack Developer', status: 'online', gradient: 'linear-gradient(135deg,var(--green),var(--blue))' },
+    { id: 'SK', name: 'Sarah Kim', role: 'UI/UX Designer', status: 'online', gradient: 'linear-gradient(135deg,var(--purple),var(--accent))' },
+    { id: 'DC', name: 'David Chen', role: 'Backend Engineer', status: 'away', gradient: 'linear-gradient(135deg,var(--orange),var(--red))' },
+    { id: 'ML', name: 'Maya Lopez', role: 'Product Manager', status: 'online', gradient: 'linear-gradient(135deg,var(--yellow),var(--orange))' }
+];
+
+const columns = [
+    { id: 'backlog', name: 'Backlog', color: '#71717a' },
+    { id: 'todo', name: 'To Do', color: '#3b82f6' },
+    { id: 'progress', name: 'In Progress', color: '#eab308' },
+    { id: 'review', name: 'In Review', color: '#a855f7' },
+    { id: 'done', name: 'Done', color: '#22c55e' }
+];
+
+let taskIdCounter = 16;
+let tasks = [
+    { id:'TF-1', title:'Set up CI/CD pipeline', status:'done', priority:'high', label:'infra', assignee:'DC', due:'2026-03-05' },
+    { id:'TF-2', title:'Design onboarding flow', status:'done', priority:'medium', label:'design', assignee:'SK', due:'2026-03-06' },
+    { id:'TF-3', title:'Implement user authentication', status:'done', priority:'urgent', label:'feature', assignee:'AH', due:'2026-03-07' },
+    { id:'TF-4', title:'Fix pagination bug', status:'review', priority:'high', label:'bug', assignee:'AH', due:'2026-03-09' },
+    { id:'TF-5', title:'Add dark mode toggle', status:'review', priority:'medium', label:'feature', assignee:'SK', due:'2026-03-10' },
+    { id:'TF-6', title:'Database query optimization', status:'progress', priority:'high', label:'improvement', assignee:'DC', due:'2026-03-11' },
+    { id:'TF-7', title:'Create API documentation', status:'progress', priority:'medium', label:'docs', assignee:'AH', due:'2026-03-12' },
+    { id:'TF-8', title:'Implement drag-and-drop', status:'progress', priority:'high', label:'feature', assignee:'AH', due:'2026-03-13' },
+    { id:'TF-9', title:'Set up monitoring alerts', status:'todo', priority:'medium', label:'infra', assignee:'DC', due:'2026-03-14' },
+    { id:'TF-10', title:'Design mobile layouts', status:'todo', priority:'high', label:'design', assignee:'SK', due:'2026-03-15' },
+    { id:'TF-11', title:'Add export to CSV', status:'todo', priority:'low', label:'feature', assignee:'AH', due:'2026-03-16' },
+    { id:'TF-12', title:'Write unit tests', status:'backlog', priority:'medium', label:'improvement', assignee:'DC', due:'2026-03-18' },
+    { id:'TF-13', title:'Performance audit', status:'backlog', priority:'low', label:'improvement', assignee:'AH', due:'2026-03-20' },
+    { id:'TF-14', title:'Upgrade dependencies', status:'backlog', priority:'low', label:'infra', assignee:'DC', due:'2026-03-22' },
+    { id:'TF-15', title:'User feedback survey', status:'backlog', priority:'medium', label:'docs', assignee:'ML', due:'2026-03-25' }
+];
+
+function navigateTo(page) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    document.getElementById('page-' + page).classList.add('active');
+    document.querySelector(`.nav-item[data-page="${page}"]`)?.classList.add('active');
+    const names = { dashboard:'Dashboard', board:'Board', tasks:'My Tasks', projects:'Projects', team:'Team', settings:'Settings' };
+    document.getElementById('breadcrumbCurrent').textContent = names[page] || page;
+    document.getElementById('sidebar').classList.remove('open');
+    if (page === 'board') renderKanban();
+    if (page === 'tasks') renderTasksTable();
+    if (page === 'team') renderTeam();
+}
+
+function renderKanban() {
+    const kanban = document.getElementById('kanban');
+    kanban.innerHTML = '';
+    columns.forEach(col => {
+        const colTasks = tasks.filter(t => t.status === col.id);
+        const colEl = document.createElement('div');
+        colEl.className = 'column';
+        colEl.innerHTML = `<div class="column-header"><div class="column-header-left"><div class="column-dot" style="background:${col.color}"></div><h4>${col.name}</h4><span class="column-count">${colTasks.length}</span></div><button class="mini-btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button></div><div class="column-body" data-status="${col.id}"></div>`;
+        const body = colEl.querySelector('.column-body');
+        body.addEventListener('dragover', e => { e.preventDefault(); body.classList.add('drag-over'); });
+        body.addEventListener('dragleave', () => body.classList.remove('drag-over'));
+        body.addEventListener('drop', e => {
+            e.preventDefault(); body.classList.remove('drag-over');
+            const taskId = e.dataTransfer.getData('text/plain');
+            const task = tasks.find(t => t.id === taskId);
+            if (task && task.status !== col.id) { task.status = col.id; renderKanban(); showToast(`Moved ${taskId} to ${col.name}`); }
+        });
+        colTasks.forEach(task => {
+            const member = teamMembers.find(m => m.id === task.assignee);
+            const isOverdue = new Date(task.due) < new Date() && col.id !== 'done';
+            const count = { urgent:4, high:3, medium:2, low:1 }[task.priority] || 1;
+            let bars = `<div class="task-priority priority-${task.priority}">`;
+            for (let i = 0; i < 4; i++) bars += `<div class="priority-bar ${i < count ? 'filled' : ''}"></div>`;
+            bars += '</div>';
+            const card = document.createElement('div');
+            card.className = 'task-card'; card.draggable = true;
+            card.innerHTML = `<div class="task-id">${task.id}</div><div class="task-title">${task.title}</div><div class="task-labels"><span class="label-tag label-${task.label}">${task.label}</span></div><div class="task-footer">${bars}<div class="task-meta">${task.due ? `<span class="task-due ${isOverdue?'overdue':''}">${formatDate(task.due)}</span>` : ''}<div class="task-avatar" style="background:${member?.gradient||'var(--bg-hover)'}">${task.assignee}</div></div></div>`;
+            card.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', task.id); card.classList.add('dragging'); });
+            card.addEventListener('dragend', () => card.classList.remove('dragging'));
+            body.appendChild(card);
+        });
+        kanban.appendChild(colEl);
+    });
+}
+
+function formatDate(d) { return new Date(d).toLocaleDateString('en-US', { month:'short', day:'numeric' }); }
+
+function renderTasksTable() {
+    const body = document.getElementById('tasksTableBody');
+    const myTasks = tasks.filter(t => t.assignee === 'AH');
+    document.getElementById('taskCount').textContent = `Showing ${myTasks.length} tasks`;
+    body.innerHTML = myTasks.map(task => {
+        const col = columns.find(c => c.id === task.status);
+        const isOverdue = new Date(task.due) < new Date() && task.status !== 'done';
+        const pColors = { urgent:'var(--red)', high:'var(--orange)', medium:'var(--yellow)', low:'var(--blue)' };
+        return `<div class="task-row"><div class="id">${task.id}</div><div class="title-cell"><div class="status-dot" style="background:${col.color}"></div>${task.title}</div><div><span class="status-badge" style="background:${col.color}22;color:${col.color}">${col.name}</span></div><div class="priority-cell"><span style="color:${pColors[task.priority]}">${task.priority}</span></div><div class="assignee-cell"><div class="task-avatar" style="background:linear-gradient(135deg,var(--green),var(--blue));width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:600">AH</div>Ahmed</div><div class="due-cell" style="${isOverdue?'color:var(--red)':''}">${formatDate(task.due)}</div><div class="actions-cell"><button class="mini-btn"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button><button class="mini-btn"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg></button></div></div>`;
+    }).join('');
+}
+
+function renderTeam() {
+    const grid = document.getElementById('teamGrid');
+    grid.innerHTML = teamMembers.map(m => {
+        const mt = tasks.filter(t => t.assignee === m.id);
+        const done = mt.filter(t => t.status === 'done').length;
+        const prog = mt.filter(t => t.status === 'progress').length;
+        return `<div class="member-card"><div class="member-header"><div class="member-avatar" style="background:${m.gradient}">${m.id}</div><div class="member-info"><h3>${m.name}</h3><div class="role">${m.role}</div></div><span class="online-badge ${m.status}">${m.status}</span></div><div class="member-stats"><div class="member-stat"><span class="val">${mt.length}</span><span class="lbl">Total</span></div><div class="member-stat"><span class="val" style="color:var(--yellow)">${prog}</span><span class="lbl">Active</span></div><div class="member-stat"><span class="val" style="color:var(--green)">${done}</span><span class="lbl">Done</span></div></div><ul class="member-tasks">${mt.slice(0,3).map(t=>`<li><div class="status-dot" style="background:${columns.find(c=>c.id===t.status).color};width:6px;height:6px"></div>${t.title}</li>`).join('')}</ul></div>`;
+    }).join('');
+}
+
+function openCreateModal() { document.getElementById('createModal').classList.add('active'); document.getElementById('newTaskTitle').focus(); }
+function closeCreateModal() { document.getElementById('createModal').classList.remove('active'); }
+function createTask() {
+    const title = document.getElementById('newTaskTitle').value.trim();
+    if (!title) return;
+    tasks.push({ id:'TF-'+taskIdCounter++, title, status:document.getElementById('newTaskStatus').value, priority:document.getElementById('newTaskPriority').value, label:document.getElementById('newTaskLabel').value, assignee:'AH', due:document.getElementById('newTaskDue').value||'2026-03-20' });
+    closeCreateModal(); showToast(`Created task: ${title}`);
+    document.getElementById('newTaskTitle').value = ''; document.getElementById('newTaskDesc').value = '';
+    const p = document.querySelector('.page.active').id.replace('page-','');
+    if (p==='board') renderKanban(); if (p==='tasks') renderTasksTable();
+}
+
+function openCmdPalette() { document.getElementById('cmdPalette').classList.add('active'); setTimeout(()=>document.getElementById('cmdInput').focus(),50); }
+function closeCmdPalette() { document.getElementById('cmdPalette').classList.remove('active'); document.getElementById('cmdInput').value=''; }
+
+function showToast(msg) {
+    const c = document.getElementById('toastContainer');
+    const t = document.createElement('div'); t.className = 'toast';
+    t.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>${msg}`;
+    c.appendChild(t); setTimeout(()=>{t.style.opacity='0';setTimeout(()=>t.remove(),200)},2500);
+}
+
+function initCharts() {
+    const tc = document.getElementById('trendChart')?.getContext('2d');
+    if(tc) new Chart(tc,{type:'line',data:{labels:['Week 1','Week 2','Week 3','Week 4','Week 5','Week 6','Week 7','Week 8'],datasets:[{label:'Completed',data:[3,5,4,8,6,9,7,12],borderColor:'#6366f1',backgroundColor:'rgba(99,102,241,0.1)',fill:true,tension:0.4,pointRadius:4,pointBackgroundColor:'#6366f1'},{label:'Created',data:[5,4,7,6,9,8,10,8],borderColor:'#71717a',borderDash:[5,5],tension:0.4,pointRadius:3,pointBackgroundColor:'#71717a'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:true,position:'top',labels:{color:'#a1a1aa',font:{size:11},boxWidth:12}}},scales:{x:{grid:{color:'#27272a'},ticks:{color:'#71717a',font:{size:10}}},y:{grid:{color:'#27272a'},ticks:{color:'#71717a',font:{size:10}},beginAtZero:true}}}});
+
+    const sc = document.getElementById('statusChart')?.getContext('2d');
+    if(sc) new Chart(sc,{type:'doughnut',data:{labels:['Backlog','To Do','In Progress','In Review','Done'],datasets:[{data:[tasks.filter(t=>t.status==='backlog').length,tasks.filter(t=>t.status==='todo').length,tasks.filter(t=>t.status==='progress').length,tasks.filter(t=>t.status==='review').length,tasks.filter(t=>t.status==='done').length],backgroundColor:['#71717a','#3b82f6','#eab308','#a855f7','#22c55e'],borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,cutout:'65%',plugins:{legend:{position:'right',labels:{color:'#a1a1aa',font:{size:11},padding:12,boxWidth:12}}}}});
+}
+
+document.addEventListener('keydown', e => {
+    if ((e.metaKey||e.ctrlKey) && e.key==='k') { e.preventDefault(); openCmdPalette(); }
+    if (e.key==='Escape') { closeCmdPalette(); closeCreateModal(); }
+    if (e.key==='c' && !e.metaKey && !e.ctrlKey && !['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) openCreateModal();
+});
+document.getElementById('cmdPalette').addEventListener('click', e => { if(e.target===document.getElementById('cmdPalette')) closeCmdPalette(); });
+document.getElementById('createModal').addEventListener('click', e => { if(e.target===document.getElementById('createModal')) closeCreateModal(); });
+document.getElementById('sidebarSearch').addEventListener('focus', () => openCmdPalette());
+
+initCharts(); renderKanban();
+</script>
+</body>
+</html>
